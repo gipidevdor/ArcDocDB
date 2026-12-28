@@ -65,6 +65,9 @@
       (maphash
        (lambda (name links)
          (dolist (target links)
+               ;; Check the error page's absolute links against the artifact too.
+               (when (and target (equal name "404.html") (uiop:string-prefix-p *site-url* target))
+                 (setf target (subseq target (length *site-url*))))
                (unless (or (null target) (cl-ppcre:scan "^[a-zA-Z][a-zA-Z0-9+.-]*:" target)
                            (uiop:string-prefix-p "//" target))
                  (incf checked)
@@ -136,6 +139,10 @@
       (let ((home (read-text (merge-pathnames "index.html" output))))
         (reject "index.html" (cl-ppcre:regex-replace "</main>" home "<a href=\"library.html#missing-publication-anchor\">Broken anchor</a></main>"))
         (reject "index.html" (cl-ppcre:regex-replace "</main>" home "<span id=\"main\"></span></main>")))
+      (reject "404.html"
+              (cl-ppcre:regex-replace "<script defer src=\"[^\"]+\""
+                                       (read-text (merge-pathnames "404.html" output))
+                                       "<script defer src=\"https://example.invalid/static/site.js\""))
       (reject "search-index.json" "[]")
       (let ((index (parse-json-file (merge-pathnames "search-index.json" output))))
         (reject "search-index.json" (json (remove-if (lambda (entry) (equal (gethash "kind" entry) "symbol")) index))))

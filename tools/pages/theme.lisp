@@ -11,23 +11,28 @@
                   (if (equal source (or (page-source *current-page*) (page-route *current-page*))) " aria-current=\"page\"" "")
                   (h label))))
       (write-string "</ul></div>" out))
-    (format out "<a class=\"library-link\" href=\"~A\">All documents <span aria-hidden=\"true\">↗</span></a>"
+    (format out "<a class=\"library-link\" href=\"~A\">All documents <span aria-hidden=\"true\">→</span></a>"
             (h (relative-url "library.html")))))
 
 (defun header ()
   (with-output-to-string (out)
     (format out "<a class=\"skip-link\" href=\"#main\">Skip to content</a>
 <header class=\"site-header\"><a class=\"wordmark\" href=\"~A\">
-<picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"~A\"><img src=\"~A\" width=\"28\" height=\"28\" alt=\"\"></picture>ArcDocDB<span>Documentation</span></a>
-<div class=\"header-actions\"><a class=\"search-trigger\" data-search-open href=\"~A\">Search<span class=\"key-hint\" aria-hidden=\"true\">Ctrl / ⌘ K</span></a>
-<button class=\"theme-toggle\" type=\"button\" hidden aria-label=\"Appearance: system\">◐</button>
-<a class=\"github-link\" href=\"https://github.com/~A\">GitHub <span aria-hidden=\"true\">↗</span></a></div></header>"
+<picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"~A\"><img src=\"~A\" width=\"26\" height=\"26\" alt=\"\"></picture>ArcDocDB</a>
+<nav class=\"primary\" aria-label=\"Main\">~A~A<a href=\"https://github.com/~A\">GitHub <span aria-hidden=\"true\">↗</span></a></nav>
+<div class=\"header-actions\">
+<a class=\"search-trigger\" data-search-open href=\"~A\" aria-label=\"Search the manual\" aria-keyshortcuts=\"Control+k Meta+k\">
+<svg width=\"17\" height=\"17\" viewBox=\"0 0 20 20\" aria-hidden=\"true\"><circle cx=\"8.5\" cy=\"8.5\" r=\"6\"/><path d=\"m13 13 4.5 4.5\"/></svg>
+<span>Search</span><kbd aria-hidden=\"true\">Ctrl / ⌘ K</kbd></a>
+<button class=\"theme-toggle\" type=\"button\" hidden aria-label=\"Appearance: system\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 20 20\" aria-hidden=\"true\"><circle cx=\"10\" cy=\"10\" r=\"8\"/><path d=\"M10 2a8 8 0 0 1 0 16Z\" fill=\"currentColor\"/></svg></button>
+<details class=\"mobile-navigation\"><summary aria-label=\"Menu\"><svg width=\"19\" height=\"19\" viewBox=\"0 0 20 20\" aria-hidden=\"true\"><path d=\"M2 6h16M2 14h16\"/></svg></summary>
+<nav aria-label=\"Mobile documentation\">~A<a href=\"https://github.com/~A\">GitHub <span aria-hidden=\"true\">↗</span></a></nav></details></div></header>"
             (h (relative-url "index.html"))
             (h (relative-url "assets/img/mark-dark.svg"))
             (h (relative-url "assets/img/mark-light.svg"))
-            (h (relative-url "search.html")) (h *repository*))
-    (format out "<details class=\"mobile-navigation\"><summary>Explore documentation</summary><nav aria-label=\"Mobile documentation\">~A</nav></details>"
-            (navigation))))
+            (page-link "library.html" "All documents")
+            (page-link "api/index.html" "Code reference")
+            (h *repository*) (h (relative-url "search.html")) (navigation) (h *repository*))))
 
 (defun footer ()
   (with-output-to-string (out)
@@ -43,23 +48,30 @@
     (write-string "<a href=\"https://github.com/gipidevdor\">GitHub contact</a>" out)
     (write-string "</nav></footer>" out)))
 
-(defun toc (page)
-  (when (page-headings page)
-    (with-output-to-string (out)
-      (write-string "<aside class=\"page-toc\"><nav aria-label=\"On this page\"><p>On this page</p><ol>" out)
-      (dolist (heading (page-headings page))
-        (destructuring-bind (id text level) heading
-          (format out "<li~A><a href=\"#~A\">~A</a></li>"
-                  (if (equal level "h3") " class=\"toc-subsection\"" "") (h id) (h text))))
-      (write-string "</ol></nav><a class=\"back-top\" href=\"#main\">Back to top ↑</a></aside>" out))))
+(defun contents-list (page)
+  (with-output-to-string (out)
+    (write-string "<ol>" out)
+    (loop for (id text level) in (page-headings page) do
+      (format out "<li~A><a href=\"#~A\">~A</a></li>"
+              (if (equal level "h3") " class=\"toc-subsection\"" "") (h id) (h text)))
+    (write-string "</ol>" out)))
 
-(defun mobile-toc (page)
-  (when (page-headings page)
+(defun article-heading (page contents)
+  (let* ((group (page-group page))
+         (title (group-title group))
+         (kind (page-classification page)))
     (with-output-to-string (out)
-      (write-string "<details class=\"mobile-toc\"><summary>On this page</summary><ol>" out)
-      (dolist (heading (page-headings page))
-        (format out "<li><a href=\"#~A\">~A</a></li>" (h (first heading)) (h (second heading))))
-      (write-string "</ol></details>" out))))
+      (format out "<div class=\"article-heading\"><nav aria-label=\"Breadcrumb\"><a href=\"~A#~A\">~A</a>"
+              (h (relative-url "library.html")) (h group) (h title))
+      (when (and (not (equal kind title)) (not (member group '("design" "decisions") :test #'equal)))
+        (format out " <span aria-hidden=\"true\">/</span> ~A" (h kind)))
+      (when (member group '("design" "decisions") :test #'equal)
+        (format out " <span aria-hidden=\"true\">/</span> ~A"
+                (page-link "docs/implementazione/README.md" "Current capabilities")))
+      (write-string "</nav>" out)
+      (when contents
+        (format out "<details class=\"mobile-toc\"><summary>On this page</summary>~A</details>" contents))
+      (write-string "</div>" out))))
 
 (defun article-footer (page)
   (let* ((siblings (remove-if-not (lambda (p) (equal (page-group p) (page-group page)))
@@ -79,16 +91,24 @@
                     (if (equal label "Next") "→" "←")))))
       (write-string "</nav>" out))))
 
+(defun search-form (context)
+  (let ((page (equal context "page")))
+    (format nil "<form class=\"search-form~A\" role=\"search\"><label for=\"~A-query\">Words, identifiers or design decisions</label>
+<div><input id=\"~A-query\" type=\"search\" maxlength=\"160\" placeholder=\"Try recovery, CRC32C or ADR 0073\" autocomplete=\"off\" disabled>~A</div></form>
+<p class=\"search-status\" role=\"status\">Search runs locally in your browser.</p><ol class=\"search-results\"></ol>"
+            (if page " page-search" "") context context
+            (if page "<button type=\"submit\" disabled>Search</button>" ""))))
+
 (defun search-ui ()
   (format nil "<dialog class=\"search-dialog\" aria-labelledby=\"search-title\">
-<div class=\"search-dialog-heading\"><h2 id=\"search-title\">Search the documentation</h2><button type=\"button\" data-search-close aria-label=\"Close search\">Esc</button></div>
-<form class=\"search-form\"><label for=\"dialog-query\">Words, identifiers or a design decision</label><input id=\"dialog-query\" type=\"search\" maxlength=\"160\" placeholder=\"Try recovery, CRC32C or ADR 0073\" autocomplete=\"off\" disabled></form>
-<p class=\"search-status\" role=\"status\" aria-live=\"polite\">Search the complete manual. Words are matched locally in your browser.</p><ol class=\"search-results\"></ol></dialog>"))
+<div class=\"search-dialog-heading\"><h2 id=\"search-title\">Search the manual</h2><button type=\"button\" data-search-close aria-label=\"Close search\">Esc</button></div>
+~A</dialog>" (search-form "dialog")))
 
 (defun shell (page content)
   (let* ((*current-page* page)
          (home (equal (page-route page) "index.html"))
          (article (or (page-source page) (eq (page-kind page) :code)))
+         (contents (and article (page-headings page) (contents-list page)))
          (canonical (concatenate 'string *site-url* (page-route page))))
     (with-output-to-string (out)
       (format out "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">
@@ -103,26 +123,17 @@
               (h (relative-url "static/site.css")) (h (relative-url "static/site.js")))
       (when (search "class=\"mermaid\"" content)
         (format out "<script defer src=\"~A\"></script>" (h (relative-url "static/mermaid.min.js"))))
-      (format out "</head><body~A data-root=\"~A\">~A"
-              (if home " class=\"home\"" "") (h (relative-url "")) (header))
+      (format out "</head><body class=\"~A\" data-root=\"~A\">~A"
+              (cond (home "home") (article "document") (t "catalog")) (h (relative-url "")) (header))
       (unless home
         (format out "<aside class=\"sidebar\"><nav aria-label=\"Documentation\">~A</nav></aside>" (navigation)))
-      (format out "<main id=\"main\" tabindex=\"-1\" class=\"~A\">"
-              (cond (home "home-main") (article "document-main") (t "catalog-main")))
-      (when article
-        (format out "<div class=\"breadcrumb\"><a href=\"~A#~A\">~A</a><span aria-hidden=\"true\">/</span><span>~A</span></div>"
-                (h (relative-url "library.html")) (h (page-group page)) (h (group-title (page-group page)))
-                (h (if (page-source page) (file-namestring (page-source page)) (page-title page)))))
-      (when article
-        (format out "<p class=\"document-kind\">~A~A</p>"
-                (h (page-classification page))
-                (if (member (page-group page) '("design" "decisions") :test #'equal)
-                    (format nil " · ~A" (page-link "docs/implementazione/README.md" "Current capabilities")) "")))
-      (when article (write-string (or (mobile-toc page) "") out))
+      (write-string "<main id=\"main\" tabindex=\"-1\">" out)
+      (when article (write-string (article-heading page contents) out))
       (format out "<article class=\"~A\">~A</article>" (if article "prose" "editorial") content)
       (when (page-source page) (write-string (article-footer page) out))
       (write-string "</main>" out)
-      (when article (write-string (or (toc page) "") out))
+      (when contents
+        (format out "<aside class=\"page-toc\"><nav aria-label=\"On this page\"><p>On this page</p>~A</nav><a class=\"back-top\" href=\"#main\">Back to top ↑</a></aside>" contents))
       (write-string (footer) out)
       (write-string (search-ui) out)
       (write-string "</body></html>" out))))

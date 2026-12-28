@@ -19,11 +19,15 @@ pages under `api/`. It records definitions, argument lists, declared types,
 docstrings, direct condition signals and source locations, including conditional
 platform variants. It distinguishes exported bindings from internal definitions.
 
-The home page and selected navigation provide short reading paths. The complete
-index lists every published document. Search covers page titles, paths and the
-full text, including identifiers. It runs in the browser without sending queries
-to a service. Reading, links and the complete index work without JavaScript;
-search, appearance preferences and rendered Mermaid diagrams enhance them.
+The home page starts with a [runnable example](lisp-api.md). Open **All documents**
+to browse a collection, or **Code reference** to browse packages and source
+directories. The collection lists, directory lists and article contents work
+without JavaScript.
+
+Use **Search**, **Ctrl K** or **⌘ K** to find titles, paths, identifiers and
+full text. Use the up and down arrow keys to move through results and **Esc**
+to close the dialog. Search runs in the browser. The appearance control cycles
+through system, light and dark modes.
 
 Implementation and design keep their own scope. Publishing a design document
 does not qualify its guarantees or claim that the full engine is implemented.
@@ -138,6 +142,7 @@ about unqualified performance. Layouts support mobile reading, keyboard access,
 light and dark appearance, reduced motion and printing.
 
 The presentation lives in `tools/pages/theme.lisp`, `site.css` and `site.js`.
+The home page and its reading paths live in `tools/pages/generate.lisp`.
 Curated navigation and collection rules live in `tools/pages/model.lisp`.
 Adding a Markdown document or Lisp source file automatically adds it to the
 appropriate collection and search inventory.

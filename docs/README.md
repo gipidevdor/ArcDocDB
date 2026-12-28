@@ -2,40 +2,29 @@
 
 # Documentation
 
-[ArcDocDB](../README.md)
-
-The executable profile is M1: a durable core for one Serie and a local Unix-socket
-service. The complete engine remains under development.
+[ArcDocDB](../README.md) currently runs as a local Unix socket service for one
+Serie. The [M1 implementation guide](implementazione/README.md) describes what
+works today. The [roadmap](roadmap.md) tracks the rest of the design.
 
 <a id="da-dove-iniziare"></a>
+
 ## Where to start
 
-| To | Read |
-|---|---|
-| Try the service | [M1 server and client](implementazione/production-unix-m1.md#ingressi-eseguibili) |
-| See what is implemented | [Implementation and limits](implementazione/README.md) |
-| Use the Lisp interfaces | [Checked Unix-socket example](lisp-api.md) and [code reference coverage](code-reference.md) |
-| Understand the design | [Architecture](architettura.md) and [on-disk formats](formati-su-disco.md) |
-| Assess the guarantees | [Reliability](affidabilita/README.md) and [traceability](tracciabilita/README.md) |
-| Read decisions and evidence | [ADRs](adr/README.md) and [evaluation](valutazione/README.md) |
-| Contribute | [Contribution guide](../CONTRIBUTING.md) |
+- Run the [Common Lisp example](lisp-api.md) or start the [server and client](implementazione/production-unix-m1.md#ingressi-eseguibili) separately.
+- Look up a function in the [code reference](https://gipidevdor.github.io/ArcDocDB/api/index.html) and check [what it covers](code-reference.md).
+- Follow a document through the [architecture](architettura.md) and [on-disk formats](formati-su-disco.md).
+- Explore the [design analysis](analisi-progettuale.md) and [architecture decisions](adr/README.md).
+- Review the [reliability case](affidabilita/README.md), [requirements and tests](tracciabilita/README.md) and [measurements](valutazione/README.md).
 
 <a id="riferimenti"></a>
+
 ## References
 
-[Original specification](specifica/specifica-originale.md) ·
-[Invariants](invarianti.md) · [Limits](limiti.md) · [Glossary](glossario.md) ·
-[Roadmap](roadmap.md)
+The [subject index](riferimenti.md) links to each design guide and explains
+[which sources take precedence](riferimenti.md#convenzioni).
 
-[Build and publish the online manual](github-pages.md).
+[Original specification](specifica/specifica-originale.md) · [Invariants](invarianti.md) · [Size limits](limiti.md) · [Glossary](glossario.md)
 
-[Code reference and coverage](code-reference.md).
+## Contribute
 
-[Editorial policy](editorial-policy.md) · [Publication, rights and privacy](legal/README.md).
-
-The [complete index](riferimenti.md) lists the subject guides, normative conventions
-and source hierarchy. The [design analysis](analisi-progettuale.md) records the
-reasoning behind the decisions.
-
-Implementation, design and experimental results have distinct scopes.
-Their limits are stated in the corresponding documents.
+[Contribution guide](../CONTRIBUTING.md) · [Build and publish the manual](github-pages.md) · [Editorial policy](editorial-policy.md) · [Rights and privacy](legal/README.md)

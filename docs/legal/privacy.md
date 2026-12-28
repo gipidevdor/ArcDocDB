@@ -17,6 +17,9 @@ your device. Diagram rendering does not request a third-party CDN at reading
 time. External links lead to other services only when you follow them; those
 services have their own privacy notices.
 
+When you select **Copy commands** on the home page, the site asks the browser
+to write the displayed commands to your clipboard. It never reads the clipboard.
+
 ## Search
 
 Search downloads a static index from the same site and matches your words in

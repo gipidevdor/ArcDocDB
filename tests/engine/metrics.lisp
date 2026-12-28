@@ -1,0 +1,240 @@
+;;;; Serial M1 observations. The injected tick stream is independent of the GET clock.
+(in-package #:arcdocdb.engine.tests)
+
+(defun metric-counts (image &rest pairs)
+  (loop for (key expected) on pairs by #'cddr do
+    (is (equal (list expected t) (multiple-value-list (m:valore-contatore image key))))))
+
+(defun metric-cut (engine &key reset)
+  (multiple-value-bind (snapshot state cause) (e:istantanea-metriche-motore engine :reset reset)
+    (is (eq state :ok)) (is (null cause)) (is (typep snapshot 'm:istantanea-metriche))
+    snapshot))
+
+;;; REQ: REQ-OBS-001 REQ-OBS-002 REQ-WAL-006 REQ-TXS-002 REQ-IDX-013
+(deftest test-REQ-OBS-001-engine-metrics-request-group-and-wal-accounting
+  (dolist (version '(1 2))
+    (dolist (mode '(:legacy :resident :paged))
+      (with-root (root)
+        (with-engine (engine (group-open root :create t :version version :mode mode))
+          (rotation-force-paged engine mode)
+          (let ((tick -1) (before (arcdocdb.io:posizione-scritta (e::motore-append engine))))
+            (is (equal '(nil :disabled nil) (multiple-value-list (e:istantanea-metriche-motore engine))))
+            (is (eq :enabled (e:configura-metriche-motore engine :worker 7 :clock (lambda () (incf tick)))))
+            (is (= 1 (e:scrivi-documento engine (key 1) (value 1))))
+            (is (equal '(:found 23 1) (multiple-value-list (e:leggi-documento-con-versione engine (key 1) (bytes 23)))))
+            (check-get engine 9 nil)
+            (is (equal '(:conflict 1) (multiple-value-list (e:scrivi-documento-se-versione engine (key 1) (value 2) 0))))
+            (is (equal '(:applied 2) (multiple-value-list (e:cancella-documento-se-versione engine (key 1) 1))))
+            (group-run engine (vector (group-put 2 2) (group-put 3 3)) 3)
+            (conditional-group-call engine (conditional-group-ops 2 4) #(1 1) #(0 0) #(3 5) #(0 1))
+            (conditional-group-call engine (conditional-group-ops 2 3) #(1 1) #(0 0) #(3 4) #(0 0))
+            (signals arcdocdb.conditions:invalid-argument (e:cancella-documento engine (bytes 0)) :engine-key-length)
+            (check-frontier engine 5)
+            (let* ((image (metric-cut engine :reset t))
+                   (requests (m:istantanea-metriche-latenza-richieste image))
+                   (flushes (m:istantanea-metriche-latenza-flush image)))
+              (is (m:metriche-complete-p image))
+              (is (= #x29292929292929292929292929292929 (m:istantanea-metriche-serie image)))
+              (is (= 7 (m:istantanea-metriche-worker image)))
+              (is (= 0 (m:istantanea-metriche-inizio image)))
+              (is (= 27 (m:istantanea-metriche-fine image)))
+              (metric-counts image :richieste 9 :errori 1 :cache-hit 0 :cache-miss 0 :wal-record 5
+                             :wal-append 4 :wal-flush 4 :wal-byte (- (arcdocdb.io:posizione-scritta (e::motore-append engine)) before))
+              (is (= 9 (m:istantanea-latenze-campioni requests))) (is (= 4 (m:istantanea-latenze-campioni flushes)))
+              (is (= 1 (m:percentile-latenza requests 500))) (is (= 3 (m:percentile-latenza requests 999)))
+              (is (= 1 (m:percentile-latenza flushes 990)))
+              (is (= (/ internal-time-units-per-second 3) (m:tasso-contatore image :richieste)))
+              (check-get engine 4 (value 4))
+              (let ((next (metric-cut engine)))
+                (is (= 27 (m:istantanea-metriche-inizio next)))
+                (metric-counts next :richieste 1 :wal-flush 0 :errori 0))
+              (metric-counts image :richieste 9 :wal-flush 4 :errori 1))))
+        (with-engine (engine (group-open root :version version :mode mode))
+          (is (eq :disabled (nth-value 1 (e:istantanea-metriche-motore engine))))
+          (check-frontier engine 5) (check-get engine 1 nil) (check-get engine 4 (value 4)))))))
+
+;;; REQ: REQ-OBS-002 REQ-CCH-004 REQ-STO-003
+(deftest test-REQ-OBS-002-engine-metrics-cache-fallback-and-rotation
+  (with-root (root)
+    (with-engine (engine (cached-open root :create t :records 1))
+      (e:configura-metriche-motore engine)
+      (e:scrivi-documento engine (key 1) (value 2))
+      (check-get engine 1 (value 2)) (check-get engine 1 (value 2))
+      (cache-bit-flip engine) (check-get engine 1 (value 2))
+      (e:cancella-documento engine (key 1)) (check-get engine 1 nil)
+      (metric-counts (metric-cut engine) :richieste 6 :errori 0 :cache-hit 1 :cache-miss 2
+                     :cache-errori-verifica 1 :wal-append 2 :wal-flush 2 :wal-record 2)
+      (check-frontier engine 2))))
+
+;;; REQ: REQ-OBS-001 REQ-OBS-002 REQ-AFF-004
+(deftest test-REQ-OBS-001-engine-metrics-zero-window-cap-and-failed-configuration
+  (with-root (root)
+    (with-engine (engine (open-engine root :create t))
+      (let ((tick 0) (config (m:crea-configurazione-istogramma :limite-campioni 1)))
+        (e:configura-metriche-motore engine :clock (lambda () tick) :configuration config)
+        (is (= 1 (e:scrivi-documento engine (key 1) (value 1))))
+        (signals arcdocdb.conditions:invalid-argument (e:istantanea-metriche-motore engine :reset t) :metrics-window-start)
+        (signals arcdocdb.conditions:invalid-argument (e:istantanea-metriche-motore engine :reset 1))
+        (signals arcdocdb.conditions:invalid-argument (e:configura-metriche-motore engine :clock (lambda () -1)))
+        (signals arcdocdb.conditions:invalid-argument (e:configura-metriche-motore engine :worker -1))
+        (signals arcdocdb.conditions:invalid-argument (e:configura-metriche-motore engine :configuration nil))
+        (signals arcdocdb.conditions:invalid-argument
+          (e:configura-metriche-motore engine :configuration
+            (m:crea-configurazione-istogramma :unita :tick :tick-al-secondo (1+ internal-time-units-per-second)))
+          :engine-metrics-clock-scale)
+        (is (= 2 (e:cancella-documento engine (key 1))))
+        (let ((snapshot (metric-cut engine)))
+          (is (not (m:metriche-complete-p snapshot)))
+          (is (equal '(1 nil) (multiple-value-list (m:valore-contatore snapshot :richieste))))
+          (is (equal '(0 nil) (multiple-value-list (m:valore-contatore snapshot :wal-byte))))
+          (is (equal '(nil :zero-window nil) (multiple-value-list (m:tasso-contatore snapshot :wal-flush)))))
+        (incf tick) (metric-cut engine :reset t)
+        (is (m:metriche-complete-p (metric-cut engine)))
+        (is (eq :disabled (e:configura-metriche-motore engine :clock nil)))
+        (check-frontier engine 2)))))
+
+;;; REQ: REQ-OBS-001 REQ-OBS-002 REQ-WAL-006 REQ-AFF-004
+(deftest test-REQ-OBS-002-engine-metrics-clock-failure-never-changes-commit
+  (dolist (bad-tick '(2 3 4 5 6))
+    (with-root (root)
+      (let ((tick 0) (cause (make-condition 'arcdocdb.conditions:invalid-argument :reason :clock-fi)))
+        (with-engine (engine (open-engine root :create t))
+          (e:configura-metriche-motore engine :clock (lambda () (if (= (incf tick) bad-tick) (error cause) tick)))
+          (is (= 1 (e:scrivi-documento engine (key 1) (value 1))))
+          (is (equal (list nil :faulted cause) (multiple-value-list (e:istantanea-metriche-motore engine))))
+          (check-frontier engine 1) (check-get engine 1 (value 1)) (is (= tick bad-tick))
+          (e:configura-metriche-motore engine :clock (lambda () (decf tick)))
+          (check-get engine 1 (value 1))
+          (multiple-value-bind (image status failure) (e:istantanea-metriche-motore engine)
+            (is (null image)) (is (eq status :faulted))
+            (is (eq :engine-metrics-clock (arcdocdb.conditions:error-reason failure)))))
+        (with-engine (engine (open-engine root)) (check-frontier engine 1) (check-get engine 1 (value 1)))))))
+
+;;; REQ: REQ-OBS-001 REQ-OBS-002 REQ-AFF-004 REQ-WAL-006
+(deftest test-REQ-OBS-002-engine-metrics-faulted-request-stages
+  (dolist (failure '(:before-append :after-append :after-flush))
+    (with-root (root)
+      (let ((cause (make-condition 'arcdocdb.conditions:io-fault :reason :wal-fi :operation :engine)))
+        (with-engine (engine (open-engine root :create t :observer
+                               (lambda (handle stage) (declare (ignore handle)) (when (eq stage failure) (error cause)) nil)))
+          (e:configura-metriche-motore engine)
+          (handler-case (progn (e:scrivi-documento engine (key 1) (value 1)) (error "Missing injected failure"))
+            (arcdocdb.conditions:io-fault (caught) (is (eq cause caught))))
+          (is (eq :faulted (e:stato-motore engine)))
+          (is (eq cause (e::motore-failure engine)))
+          (metric-counts (metric-cut engine) :richieste 1 :errori 1
+                         :wal-append (if (eq failure :before-append) 0 1)
+                         :wal-flush (if (eq failure :after-flush) 1 0)))))))
+
+;;; REQ: REQ-OBS-001 REQ-CON-002 REQ-AFF-008
+(deftest test-REQ-OBS-001-engine-metrics-guard-and-macro-expansion
+  (with-root (root)
+    (let ((engine (open-engine root :create t)) (samples 0) (evaluations 0))
+      (unwind-protect
+           (progn
+             (e:configura-metriche-motore engine :clock
+               (lambda ()
+                 (signals arcdocdb.conditions:invalid-argument (e:istantanea-metriche-motore engine))
+                 (signals arcdocdb.conditions:invalid-argument (e:chiudi-motore engine))
+                 (signals arcdocdb.conditions:invalid-argument (e:cancella-documento engine (key 3)))
+                 (incf samples)))
+             (is (nth-value 1 (macroexpand-1 '(e::with-engine-request engine (values 1 2)))))
+             (is (equal '(1 2) (multiple-value-list
+                                (e::with-engine-request (progn (incf evaluations) engine) (values 1 2)))))
+             (is (= 1 evaluations))
+             (is (eq :escaped (catch 'stop (e::with-engine-request engine (throw 'stop :escaped)))))
+             (let ((thread (sb-thread:make-thread
+                            (lambda () (handler-case (e:istantanea-metriche-motore engine)
+                                         (arcdocdb.conditions:invalid-argument () :rejected))))))
+               (is (eq :rejected (sb-thread:join-thread thread :timeout 5 :default :timed-out))))
+             (metric-counts (metric-cut engine) :richieste 2 :errori 1)
+             (is (= 6 samples)) (check-frontier engine 0))
+        (e:chiudi-motore engine))
+      (is (null (e::motore-metrics engine)))
+      (signals arcdocdb.conditions:invalid-argument (e:istantanea-metriche-motore engine)))))
+
+;;; REQ: REQ-OBS-001 REQ-OBS-002 REQ-AFF-004 REQ-WAL-006
+(deftest test-REQ-OBS-002-engine-metrics-independent-engine-and-diagnostic-errors
+  (with-root (root)
+    (let ((primary (make-condition 'arcdocdb.conditions:io-fault :reason :wal-fi :operation :engine))
+          (diagnostic (make-condition 'arcdocdb.conditions:invalid-argument :reason :clock-fi))
+          (tick 0))
+      (with-engine (engine (open-engine root :create t :observer
+                             (lambda (handle stage) (declare (ignore handle))
+                               (when (eq stage :after-append) (error primary)) nil)))
+        (e:configura-metriche-motore engine :clock (lambda () (if (= 3 (incf tick)) (error diagnostic) tick)))
+        (is (eq primary (handler-case (e:scrivi-documento engine (key 1) (value 1))
+                          (arcdocdb.conditions:io-fault (caught) caught))))
+        (is (eq primary (e::motore-failure engine)))
+        (is (equal (list nil :faulted diagnostic) (multiple-value-list (e:istantanea-metriche-motore engine))))
+        (is (= 3 tick)))))
+  (with-root (root)
+    (with-engine (engine (open-engine root :create t))
+      (e:configura-metriche-motore engine)
+      ;; Reject the append observation inside the real partition guard.
+      (let ((m::*accesso-istogrammi* sb-thread:*current-thread*))
+        (is (= 1 (e:scrivi-documento engine (key 1) (value 1)))))
+      (multiple-value-bind (image status failure) (e:istantanea-metriche-motore engine)
+        (is (null image)) (is (eq :faulted status))
+        (is (eq :metrics-histogram-reentry (arcdocdb.conditions:error-reason failure))))
+      (check-frontier engine 1) (check-get engine 1 (value 1))
+      (is (eq :enabled (e:configura-metriche-motore engine)))
+      (metric-counts (metric-cut engine) :richieste 0 :wal-append 0))))
+
+(defun metric-hot-burst (engine count)
+  (declare (type e:motore engine) (type fixnum count) (optimize (safety 3) (speed 3)))
+  (let ((total 0))
+    (dotimes (i count total)
+      (multiple-value-bind (outcome size token)
+          (e::with-engine-request engine
+            (let ((metrics (e::motore-metrics engine)))
+              (e::record-engine-event metrics :hit)
+              (e::record-engine-event metrics :append 123)
+              (e::finish-engine-interval engine metrics (e::engine-metric-tick engine metrics) :flush 2)
+              (values :found 2 3)))
+        (when (eq outcome :found) (incf total (+ size token)))))))
+
+(defun metric-read-burst (engine key missing out count)
+  (declare (optimize (safety 3) (speed 3)) (type e:motore engine)
+           (type arcdocdb.binary:octets key missing out) (type fixnum count))
+  (let ((total 0))
+    (dotimes (i count total)
+      (multiple-value-bind (state size csn) (e:leggi-documento-con-versione engine key out)
+        (when (eq state :found) (incf total (+ size csn))))
+      (multiple-value-bind (state size) (e:leggi-documento engine missing out)
+        (when (and (eq state :absent) (zerop size)) (incf total)))
+      (multiple-value-bind (state csn) (e:cancella-documento-se-versione engine key 0)
+        (when (eq state :conflict) (incf total csn))))))
+
+;;; REQ: REQ-OBS-001 REQ-OBS-002 REQ-AFF-008
+(deftest test-REQ-OBS-001-engine-metrics-warmed-adapter-allocation
+  (with-root (root)
+    (with-engine (engine (open-engine root :create t))
+      (e:configura-metriche-motore engine :clock (lambda () 10))
+      (metric-hot-burst engine 8192)
+      (sb-ext:get-bytes-consed)
+      (let ((before (sb-ext:get-bytes-consed)))
+        (let* ((total (metric-hot-burst engine 100000))
+               (amount (- (sb-ext:get-bytes-consed) before)))
+          (is (= total 500000))
+          (format t "~S~%" (list :kind :engine-metrics-adapter :iterations 100000 :bytes-consed amount
+                                 :counter-scope :whole-process :database-work :excluded))
+          (is (zerop amount))))
+      (metric-counts (metric-cut engine) :richieste 108192 :wal-record 216384 :cache-hit 108192)))
+  (with-root (root)
+    (with-engine (engine (cached-open root :create t :mode :resident))
+      (let ((key (key 1)) (missing (key 2)) (out (bytes 64)))
+        (is (= 1 (e:scrivi-documento engine key (value 1))))
+        (check-get engine 1 (value 1))
+        (dolist (enabled '(nil t))
+          (if enabled (e:configura-metriche-motore engine) (e:configura-metriche-motore engine :clock nil))
+          (metric-read-burst engine key missing out 4096)
+          (let* ((before (sb-ext:get-bytes-consed))
+                 (total (metric-read-burst engine key missing out 50000))
+                 (amount (- (sb-ext:get-bytes-consed) before)))
+            (format t "~S~%" (list :kind :engine-metrics-reads :enabled enabled :calls 150000
+                                   :bytes-consed amount :counter-scope :whole-process))
+            (is (= total (* 26 50000))) (is (zerop amount)))
+          (when enabled
+            (metric-counts (metric-cut engine) :richieste (* 3 54096) :cache-hit 54096 :errori 0 :wal-append 0))
+          (check-frontier engine 1))))))

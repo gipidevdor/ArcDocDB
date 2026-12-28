@@ -1,0 +1,21 @@
+# SBCL / ASDF
+*.fasl
+*.core
+
+# Documentation dependencies, compiled cache and generated GitHub Pages
+/_build/
+
+# Sottoprodotti delle prove: non pubblicare con git add -f.
+spikes/results/**/*.tmp
+spikes/results/**/*.bytes
+
+# Dati e risultati locali degli spike
+spikes/**/data/
+spikes/**/out/
+
+# Sistema operativo ed editor
+.DS_Store
+*~
+*.swp
+.vscode/
+.idea/

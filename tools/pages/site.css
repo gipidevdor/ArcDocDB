@@ -78,6 +78,10 @@ h3 { font-size: 17px; }
 .search-trigger kbd { font-size: 11px; margin-left: 18px; }
 .theme-toggle, .mobile-navigation summary, .copy-code { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; }
 .theme-toggle:hover, .mobile-navigation summary:hover { background: var(--wash); }
+.theme-toggle svg > * { display: none; }
+:root:not([data-theme]) .theme-toggle .system,
+:root[data-theme="light"] .theme-toggle .light,
+:root[data-theme="dark"] .theme-toggle .dark { display: inline; }
 .mobile-navigation, .mobile-toc { display: none; }
 .mobile-navigation summary::-webkit-details-marker, .collection summary::-webkit-details-marker { display: none; }
 

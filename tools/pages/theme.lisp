@@ -24,7 +24,10 @@
 <a class=\"search-trigger\" data-search-open href=\"~A\" aria-label=\"Search the manual\" aria-keyshortcuts=\"Control+k Meta+k\">
 <svg width=\"17\" height=\"17\" viewBox=\"0 0 20 20\" aria-hidden=\"true\"><circle cx=\"8.5\" cy=\"8.5\" r=\"6\"/><path d=\"m13 13 4.5 4.5\"/></svg>
 <span>Search</span><kbd aria-hidden=\"true\">Ctrl / ⌘ K</kbd></a>
-<button class=\"theme-toggle\" type=\"button\" hidden aria-label=\"Appearance: system\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 20 20\" aria-hidden=\"true\"><circle cx=\"10\" cy=\"10\" r=\"8\"/><path d=\"M10 2a8 8 0 0 1 0 16Z\" fill=\"currentColor\"/></svg></button>
+<button class=\"theme-toggle\" type=\"button\" hidden aria-label=\"Appearance: system\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 20 20\" aria-hidden=\"true\">
+<g class=\"system\"><circle cx=\"10\" cy=\"10\" r=\"8\"/><path d=\"M10 2a8 8 0 0 1 0 16Z\" fill=\"currentColor\"/></g>
+<g class=\"light\"><circle cx=\"10\" cy=\"10\" r=\"4\"/><path d=\"M10 1v2m0 14v2M1 10h2m14 0h2M3.6 3.6 5 5m10 10 1.4 1.4m0-12.8L15 5M5 15l-1.4 1.4\"/></g>
+<path class=\"dark\" d=\"M17.6 12.5A8 8 0 0 1 7.5 2.4a8 8 0 0 0 10.1 10.1Z\"/></svg></button>
 <details class=\"mobile-navigation\"><summary aria-label=\"Menu\"><svg width=\"19\" height=\"19\" viewBox=\"0 0 20 20\" aria-hidden=\"true\"><path d=\"M2 6h16M2 14h16\"/></svg></summary>
 <nav aria-label=\"Mobile documentation\">~A<a href=\"https://github.com/~A\">GitHub <span aria-hidden=\"true\">↗</span></a></nav></details></div></header>"
             (h (relative-url "index.html"))

@@ -158,6 +158,10 @@
 
 (defun relative-url (target &optional (from (page-route *current-page*)))
   "Compute portable links for both user and project GitHub Pages sites."
+  ;; Pages serves the error document at arbitrary depths. A <base> element
+  ;; would also redirect local fragments such as the skip link to the home page.
+  (when (equal from "404.html")
+    (return-from relative-url (concatenate 'string *site-url* target)))
   (let ((left (butlast (uiop:split-string from :separator '(#\/))))
         (right (uiop:split-string target :separator '(#\/))))
     (loop while (and left right (equal (first left) (first right))) do

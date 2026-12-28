@@ -162,10 +162,8 @@
                 (write-string "</urlset>" out)))
   (let ((missing (synthetic-page "404.html" "Page not found" "Find your way back to the ArcDocDB documentation.")))
     (write-text (merge-pathnames "404.html" output)
-                (cl-ppcre:regex-replace
-                 "<head>"
-                 (shell missing (format nil "<div class=\"not-found\"><p class=\"eyebrow\">404</p><h1>Page not found</h1><p>The document may have moved. Browse the index or search by title.</p><a href=\"~Alibrary.html\">All documents →</a></div>" (h *site-url*)))
-                 (format nil "<head><base href=\"~A\">" (h *site-url*)))))
+                (shell missing (format nil "<div class=\"not-found\"><p class=\"eyebrow\">404</p><h1>Page not found</h1><p>The document may have moved. Browse the index or search by title.</p><a href=\"~A\">All documents →</a></div>"
+                                       (h (relative-url "library.html" "404.html"))))))
   (copy-assets-tree (merge-pathnames "assets/" *root*) (merge-pathnames "assets/" output))
   (copy-publication-files output)
   (dolist (name '("site.css" "site.js"))
